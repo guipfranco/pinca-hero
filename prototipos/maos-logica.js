@@ -1,6 +1,10 @@
 // Lógica pura do protótipo das duas mãos. Posições: x e y de 0 a 1 na tela espelhada; distâncias em alturas de tela.
-import { ACORDES, T } from './logica.js';
-export { ACORDES, T };
+export const T = 60 / 104;
+// Am F C G, graves de cada acorde e as quatro notas da melodia (MIDI)
+export const ACORDES = [
+  { baixo: 45, notas: [69, 72, 76, 81] }, { baixo: 41, notas: [69, 72, 77, 81] },
+  { baixo: 48, notas: [67, 72, 76, 79] }, { baixo: 43, notas: [67, 71, 74, 79] },
+];
 export const ASPECTO = 4 / 3, RAIO = 0.105, RAIO_RASTRO = 0.14;
 export const NIVEIS = [
   { nome: 'BATIDAS', cor: '#1d3b8f' }, { nome: 'RASTROS', cor: '#4b2391' }, { nome: 'AS DUAS JUNTAS', cor: '#7a1f66' },
