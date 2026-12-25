@@ -1,4 +1,4 @@
-import { DEDOS, medir, Pincas, Partida } from './logica.js';
+import { GESTOS, medir, limitesDe, Gestos, Partida } from './logica.js';
 import { NIVEIS, montarMusica } from './musica.js';
 const T = 0.5, TESTE = [59, 62, 66, 71]; // contagem inicial e notas da calibração
 const $ = id => document.getElementById(id), video = $('video'), tela = $('tela'), g = tela.getContext('2d');
@@ -6,9 +6,9 @@ const L = tela.width, A = tela.height, CORES = ['#a6f03c', '#ff9a2e', '#ff4fa3',
 const q = new URLSearchParams(location.search), AUTO = q.has('auto'), TECLADO = q.has('teclado') || AUTO;
 const TOPO = 150, LINHA = 610, CAM = 690, QUEDA = 1.9; // QUEDA: segundos entre surgir e chegar
 
-let fase = 'inicio', detector, ultima = null, pincas = null, espelho = false; // espelho: mão esquerda, pistas invertidas
+let fase = 'inicio', detector, ultima = null, gestos = null;
 let calib, partida, musica, inicio = 0, brilho = [0, 0, 0, 0], faiscas = [], aviso = null, quadros = [], proc = [], semMao = 0, comMao = 0;
-const coluna = p => 110 + (espelho ? 3 - p : p) * 130;
+const coluna = p => 110 + p * 130;
 const painel = html => { $('painel').hidden = !html; $('conteudo').innerHTML = html || ''; };
 const esc = s => String(s).replace(/[<&]/g, c => c === '<' ? '&lt;' : '&amp;');
 
@@ -70,9 +70,9 @@ async function ligarCamera() {
   video.srcObject = fluxo; await video.play();
 }
 async function ligarDetector() {
-  const { FilesetResolver, HandLandmarker } = await import('./vendor/vision_bundle.mjs');
-  const arquivos = await FilesetResolver.forVisionTasks(new URL('./vendor/wasm', location.href).href);
-  const criar = delegate => HandLandmarker.createFromOptions(arquivos, { baseOptions: { modelAssetPath: './vendor/hand_landmarker.task', delegate }, runningMode: 'VIDEO', numHands: 1 });
+  const { FilesetResolver, HandLandmarker } = await import('../vendor/vision_bundle.mjs');
+  const arquivos = await FilesetResolver.forVisionTasks(new URL('../vendor/wasm', location.href).href);
+  const criar = delegate => HandLandmarker.createFromOptions(arquivos, { baseOptions: { modelAssetPath: '../vendor/hand_landmarker.task', delegate }, runningMode: 'VIDEO', numHands: 1 });
   try { detector = await criar('GPU'); } catch (e) { console.warn('sem GPU, usando CPU', e); detector = await criar('CPU'); }
 }
 function cadaQuadro() {
@@ -81,11 +81,11 @@ function cadaQuadro() {
     const r = detector.detectForVideo(video, agora);
     proc.push(performance.now() - agora); if (proc.length > 300) proc.shift();
     quadros.push(agora); if (quadros.length > 60) quadros.shift();
-    if (r.landmarks?.[0]) { ultima = { im: r.landmarks[0], d: medir(r.worldLandmarks[0], r.landmarks[0], video.videoWidth / video.videoHeight), t: agora }; if (fase === 'jogo') comMao++; }
-    else { if (fase === 'jogo') semMao++; if (ultima && agora - ultima.t > 200) { ultima = null; pincas?.soltar(); } }
+    if (r.landmarks?.[0]) { ultima = { im: r.landmarks[0], d: medir(r.worldLandmarks[0]), t: agora }; if (fase === 'jogo') comMao++; }
+    else { if (fase === 'jogo') semMao++; if (ultima && agora - ultima.t > 200) { ultima = null; gestos?.soltar(); } }
     if (r.landmarks?.[0]) {
       if (fase === 'calibrar') calibrar(ultima, agora);
-      else if (pincas) for (const p of pincas.atualizar(ultima.d)) toque(p);
+      else if (gestos) for (const p of gestos.atualizar(ultima.d)) toque(p);
     }
   } catch (e) { console.error(e); }
   video.requestVideoFrameCallback ? video.requestVideoFrameCallback(cadaQuadro) : requestAnimationFrame(cadaQuadro);
@@ -94,30 +94,19 @@ const fps = () => quadros.length > 2 ? 1000 * (quadros.length - 1) / (quadros.at
 const media = a => a.reduce((x, y) => x + y, 0) / a.length;
 
 // ---------- calibração ----------
+const SEGURAR = 12; // quadros parados em cada gesto
 function calibrar(m, agora) {
   const c = calib;
   if (agora < c.espera) return;
-  if (c.passo < 0) { // mão aberta
-    const aberta = m.d.every(v => v > 0.6);
-    if (!aberta) { c.amostras = []; return; }
-    c.amostras.push(m.d);
-    if (c.amostras.length >= 20) {
-      c.aberto = [0, 1, 2, 3].map(i => media(c.amostras.map(a => a[i])));
-      espelho = m.im[8].x < m.im[20].x; // na tela espelhada, indicador à direita do mindinho
-      c.passo = 0; c.amostras = []; c.espera = agora + 300;
-    }
-    return;
-  }
-  const i = c.passo, d = m.d[i], perto = d < c.aberto[i] * 0.5 && d <= Math.min(...m.d) + 0.03;
-  if (!perto) { c.amostras = []; return; }
-  c.amostras.push(d);
-  if (c.amostras.length >= 10) {
-    c.fechado.push(media(c.amostras.slice(3))); brilho[i] = 1; som(TESTE[i], ac.currentTime, 0.3, 'square', 0.18);
-    c.passo++; c.amostras = []; c.espera = agora + 350;
-    if (c.passo === 4) { pincas = new Pincas(c.aberto, c.fechado); pincas.ativo[3] = true; comecar(); }
-  }
+  if (c.leitor.ler(m.d) !== c.passo) { c.amostras = []; return; }
+  c.amostras.push(m.d);
+  if (c.amostras.length < SEGURAR) return;
+  c.medidas.push([0, 1, 2].map(i => media(c.amostras.slice(3).map(a => a[i]))));
+  brilho[c.passo] = 1; som(TESTE[c.passo], ac.currentTime, 0.3, 'square', 0.18);
+  c.passo++; c.amostras = []; c.espera = agora + 350;
+  if (c.passo === GESTOS.length) { gestos = new Gestos(limitesDe(c.medidas)); comecar(); }
 }
-function pedirCalibracao() { calib = { passo: -1, amostras: [], espera: performance.now() + 400, fechado: [] }; pincas = null; fase = 'calibrar'; painel(''); }
+function pedirCalibracao() { calib = { passo: 0, amostras: [], espera: performance.now() + 400, medidas: [], leitor: new Gestos() }; gestos = null; fase = 'calibrar'; painel(''); }
 
 // ---------- jogo ----------
 function comecar() {
@@ -137,18 +126,18 @@ function toque(p) {
 function terminar() {
   fase = 'fim';
   const r = partida.resumo(), pct = o => o.total ? Math.round(100 * o.acertos / o.total) + '%' : '-';
-  const tec = TECLADO ? null : { fps: +fps().toFixed(1), msPorQuadro: +media(proc).toFixed(1), quadrosSemMao: +(semMao / Math.max(1, semMao + comMao)).toFixed(3), mao: espelho ? 'esquerda' : 'direita', aberto: pincas.aberto, fechado: pincas.fechado, camera: video.srcObject?.getVideoTracks()[0]?.label, largura: video.videoWidth };
+  const tec = TECLADO ? null : { fps: +fps().toFixed(1), msPorQuadro: +media(proc).toFixed(1), quadrosSemMao: +(semMao / Math.max(1, semMao + comMao)).toFixed(3), limites: gestos.limites, camera: video.srcObject?.getVideoTracks()[0]?.label, largura: video.videoWidth };
   const dados = { modo: AUTO ? 'auto' : TECLADO ? 'teclado' : 'camera', quando: new Date().toISOString(), ...r, tec, toques: partida.toques };
   window.__resultado = dados;
   painel(`<h1>${pct(r.geral)} DAS NOTAS</h1><p>${r.pontos} pontos, maior combo ${r.maxCombo}</p>
-  <table>${DEDOS.map((d, i) => `<tr><td style="color:${CORES[i]}">${d}</td><td>${pct(r.porDedo[i])}</td></tr>`).join('')}<tr><td>DUPLAS</td><td>${pct(r.duplas)}</td></tr>
+  <table>${GESTOS.map((d, i) => `<tr><td style="color:${CORES[i]}">${d.icone} ${d.nome}</td><td>${pct(r.porGesto[i])}</td></tr>`).join('')}
   ${NIVEIS.map((n, i) => `<tr><td>${i + 1}. ${n.nome}</td><td>${pct(r.porNivel[i])}</td></tr>`).join('')}</table>
   <button id="denovo">DE NOVO</button>${TECLADO ? '' : '<button id="recal">RECALIBRAR</button>'}`);
   $('denovo').onclick = comecar; if ($('recal')) $('recal').onclick = pedirCalibracao;
 }
 
 // ---------- desenho ----------
-function txt(s, x, y, tam, cor = '#fff', alinhar = 'center') { g.font = `${Math.round(tam * 1.6)}px 'VT323',monospace`; g.textAlign = alinhar; g.fillStyle = cor; g.fillText(s, x, y); }
+function txt(s, x, y, tam, cor = '#fff', alinhar = 'center') { g.font = `${Math.round(tam * 1.6)}px 'VT323','Segoe UI Emoji','Apple Color Emoji','Noto Color Emoji',monospace`; g.textAlign = alinhar; g.fillStyle = cor; g.fillText(s, x, y); }
 function desenhar() {
   requestAnimationFrame(desenhar);
   const jogando = fase === 'jogo', t = jogando ? tempo() : 0;
@@ -166,25 +155,24 @@ function desenhar() {
   for (let p = 0; p < 4; p++) {
     const x = coluna(p); brilho[p] *= 0.88;
     g.globalAlpha = 0.13 + brilho[p] * 0.4; g.fillStyle = CORES[p]; g.fillRect(x, TOPO, 100, LINHA - TOPO); g.globalAlpha = 1;
-    txt(DEDOS[p], x + 50, TOPO - 14, 10, CORES[p]);
-    g.lineWidth = 5; g.strokeStyle = CORES[p]; g.fillStyle = pincas?.ativo[p] || brilho[p] > 0.3 ? CORES[p] : '#0008'; g.fillRect(x, LINHA - 16, 100, 32); g.strokeRect(x, LINHA - 16, 100, 32);
+    txt(GESTOS[p].nome, x + 50, TOPO - 14, 13, CORES[p]);
+    g.lineWidth = 5; g.strokeStyle = CORES[p]; g.fillStyle = gestos?.atual === p || brilho[p] > 0.3 ? CORES[p] : '#0008'; g.fillRect(x, LINHA - 34, 100, 68); g.strokeRect(x, LINHA - 34, 100, 68);
+    g.globalAlpha = 0.45; txt(GESTOS[p].icone, x + 50, LINHA + 17, 30); g.globalAlpha = 1;
   }
   if (jogando) {
-    const y = n => LINHA - (n.t - t) / QUEDA * (LINHA - TOPO), vis = musica.notas.filter(n => n.estado !== 'acerto' && y(n) > TOPO && y(n) < LINHA + 50);
-    for (const n of vis) if (n.dupla) { const par = vis.find(m => m !== n && m.t === n.t && m.pista > n.pista); if (par) { g.fillStyle = '#fff'; g.fillRect(Math.min(coluna(n.pista), coluna(par.pista)) + 50, y(n) - 3, Math.abs(coluna(n.pista) - coluna(par.pista)), 6); } }
-    for (const n of vis) { g.globalAlpha = n.estado === 'erro' ? 0.25 : 1; g.fillStyle = CORES[n.pista]; g.fillRect(coluna(n.pista) + 6, y(n) - 12, 88, 24); g.fillStyle = '#fff8'; g.fillRect(coluna(n.pista) + 6, y(n) - 12, 88, 6); g.globalAlpha = 1; }
-    if (partida.combo > 2) txt('COMBO ' + partida.combo, L / 2, 665, 18, '#ffd34d');
-    if (t < 0) { const c = Math.ceil(-t / T); if (c <= 4) txt(c, L / 2, 400, 80); }
+    const y = n => LINHA - (n.t - t) / QUEDA * (LINHA - TOPO), vis = musica.notas.filter(n => n.estado !== 'acerto' && y(n) > TOPO && y(n) < LINHA + 60);
+    for (const n of vis) { const x = coluna(n.pista) + 6; g.globalAlpha = n.estado === 'erro' ? 0.25 : 1; g.fillStyle = CORES[n.pista]; g.fillRect(x, y(n) - 30, 88, 60); g.fillStyle = '#fff8'; g.fillRect(x, y(n) - 30, 88, 6); txt(GESTOS[n.pista].icone, x + 44, y(n) + 19, 30); g.globalAlpha = 1; }
+    if (partida.combo > 2) txt('COMBO ' + partida.combo, L / 2, 678, 18, '#ffd34d');
+    if (t < 0) { const c = Math.ceil(-t / T); if (c <= 4) txt(c, L / 2, 400, 80); if (!TECLADO) txt('COMECE COM A MÃO ABERTA', L / 2, 470, 20, '#ffd34d'); }
   }
   faiscas = faiscas.filter(s => (s.v -= 0.035) > 0); for (const s of faiscas) { s.x += s.vx; s.y += s.vy; s.vy += 0.5; g.globalAlpha = s.v; g.fillStyle = s.cor; g.fillRect(s.x, s.y, 8, 8); } g.globalAlpha = 1;
-  if (aviso && performance.now() - aviso.t < 400) txt(aviso.txt, L / 2, 560, 24, aviso.cor);
+  if (aviso && performance.now() - aviso.t < 400) txt(aviso.txt, L / 2, 545, 24, aviso.cor);
   desenharMao();
   if (fase === 'calibrar') {
-    g.fillStyle = '#070a1cdd'; g.fillRect(40, 230, L - 80, 220); const c = calib;
-    if (!ultima) { txt('MOSTRE UMA MÃO', L / 2, 320, 26, '#ffd34d'); txt('palma virada pra câmera', L / 2, 370, 14); }
-    else if (c.passo < 0) { txt('MÃO ABERTA', L / 2, 320, 30, '#ffd34d'); txt('dedos bem separados', L / 2, 370, 14); }
-    else if (c.passo < 4) { txt('POLEGAR NO', L / 2, 305, 20); txt(DEDOS[c.passo], L / 2, 355, 34, CORES[c.passo]); txt('encoste e segure', L / 2, 400, 14); }
-    g.fillStyle = '#a6f03c'; g.fillRect(40, 444, (L - 80) * c.amostras.length / (c.passo < 0 ? 20 : 10), 6);
+    g.fillStyle = '#070a1cdd'; g.fillRect(40, 200, L - 80, 290); const c = calib, G = GESTOS[c.passo];
+    txt(`FAÇA E SEGURE  ${c.passo + 1}/${GESTOS.length}`, L / 2, 245, 16); txt(G.icone, L / 2, 370, 75); txt(G.nome, L / 2, 425, 30, CORES[c.passo]);
+    txt(ultima ? 'os outros dedos podem ficar relaxados' : 'mostre uma mão pra câmera', L / 2, 465, 14, ultima ? '#fff9' : '#ffd34d');
+    g.fillStyle = '#a6f03c'; g.fillRect(40, 484, (L - 80) * c.amostras.length / SEGURAR, 6);
   }
 }
 function desenharMao() {
@@ -198,7 +186,7 @@ function desenharMao() {
     const P = i => [ox + (1 - ultima.im[i].x) * vw, oy + ultima.im[i].y * vh];
     g.strokeStyle = '#ffffff88'; g.lineWidth = 3;
     for (const c of [[0, 1, 2, 3, 4], [0, 5, 6, 7, 8], [5, 9, 10, 11, 12], [9, 13, 14, 15, 16], [13, 17, 18, 19, 20], [0, 17]]) { g.beginPath(); c.forEach((i, k) => g[k ? 'lineTo' : 'moveTo'](...P(i))); g.stroke(); }
-    [4, 8, 12, 16, 20].forEach((i, k) => { const on = k && pincas?.ativo[k - 1], r = on ? 17 : 10, [x, y] = P(i); g.fillStyle = k ? CORES[k - 1] : '#fff'; g.fillRect(x - r, y - r, 2 * r, 2 * r); });
+    [4, 8, 12, 16, 20].forEach(i => { const r = 10, [x, y] = P(i); g.fillStyle = gestos?.atual != null ? CORES[gestos.atual] : '#fff'; g.fillRect(x - r, y - r, 2 * r, 2 * r); });
   } else if (fase === 'jogo') txt('CADÊ A MÃO?', L / 2, CAM + 180, 24, '#ffd34d');
   g.restore();
   txt(`${fps().toFixed(0)} fps`, L - 50, A - 25, 10, '#fff9', 'right');
@@ -206,7 +194,10 @@ function desenharMao() {
 
 // ---------- início ----------
 addEventListener('keydown', e => { const p = { a: 0, s: 1, d: 2, f: 3 }[e.key.toLowerCase()]; if (TECLADO && !AUTO && p !== undefined && !e.repeat) toque(p); });
-painel(`<h1>PINÇA HERO</h1><p>${TECLADO ? 'Modo de teste, sem câmera.' : 'Sua mão é a guitarra. Encoste o polegar no dedo da vez quando a nota chegar na linha.<br><br>Apoie o celular ou use a webcam, com a palma virada pra câmera e luz de frente.<br><br>O vídeo não é gravado nem sai do seu aparelho.'}</p><button id="ir">JOGAR</button><p class="nota">Música: Na Gruta do Rei da Montanha, Edvard Grieg (1875)</p>`);
+painel(`<h1>GESTOS</h1><p>${TECLADO ? 'Modo de teste, sem câmera.' : 'Faça o gesto da vez quando ele chegar na linha.'}</p>
+<div class="gestos">${GESTOS.map((d, i) => `<span style="color:${CORES[i]}"><b>${d.icone}</b>${d.nome}</span>`).join('')}</div>
+<button id="ir">JOGAR</button><p class="nota">Palma virada pra câmera e luz de frente. O vídeo não é gravado nem sai do seu aparelho.</p>
+<p class="nota">Música: Na Gruta do Rei da Montanha, Edvard Grieg (1875)</p>`);
 $('ir').onclick = async () => {
   try {
     await ligarAudio();
@@ -222,4 +213,4 @@ $('ir').onclick = async () => {
   }
 };
 requestAnimationFrame(desenhar);
-window.__estado = () => ({ fase, ultima, fps: fps(), proc: proc.length ? media(proc) : null, espelho, passo: calib?.passo, t: fase === 'jogo' ? tempo() : null, notas: musica?.notas });
+window.__estado = () => ({ fase, ultima, fps: fps(), proc: proc.length ? media(proc) : null, gesto: gestos?.atual, passo: calib?.passo, t: fase === 'jogo' ? tempo() : null, notas: musica?.notas });

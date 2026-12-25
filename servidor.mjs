@@ -17,7 +17,7 @@ http.createServer(async (req, res) => {
       await writeFile(path.join(dir, new Date().toISOString().replace(/[:.]/g, '-') + '.json'), JSON.stringify(dados, null, 1));
       res.writeHead(204).end(); return;
     }
-    const arq = path.normalize(path.join(raiz, u.pathname === '/' ? 'index.html' : decodeURIComponent(u.pathname)));
+    const arq = path.normalize(path.join(raiz, decodeURIComponent(u.pathname) + (u.pathname.endsWith('/') ? 'index.html' : '')));
     if (!arq.startsWith(raiz + path.sep)) { res.writeHead(403).end(); return; }
     const dados = await readFile(arq);
     res.writeHead(200, { 'content-type': tipos[path.extname(arq)] || 'application/octet-stream', 'cache-control': 'no-cache' }).end(dados);

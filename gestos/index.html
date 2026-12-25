@@ -1,0 +1,21 @@
+<!DOCTYPE html>
+<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="icon" href="data:,"><title>Pinça Hero: gestos</title>
+<meta name="description" content="Um jogo de ritmo que você toca no ar: a câmera vê sua mão e cada gesto é uma nota.">
+<meta property="og:title" content="Pinça Hero"><meta property="og:description" content="Um jogo de ritmo que você toca no ar: a câmera vê sua mão e cada gesto é uma nota.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=VT323&display=swap">
+<style>
+*{box-sizing:border-box}html,body{margin:0;height:100%;background:#070a1c;color:#fff;font:23px/1.4 'VT323',monospace;overflow:hidden}
+canvas{position:fixed;inset:0;margin:auto;max-height:100%;max-width:100%;display:block}
+video{position:fixed;width:2px;height:2px;opacity:.01;pointer-events:none}
+#painel{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;text-align:center;padding:20px;background:#070a1ccc;overflow:auto}
+#painel[hidden]{display:none}#painel>div{max-width:620px;margin:auto}h1{font-size:40px;color:#ffd34d;line-height:1.4}
+p{font-size:23px}button{font:inherit;padding:16px 24px;border:0;background:#a6f03c;color:#071;cursor:pointer;margin:8px}button:focus-visible{outline:4px solid #fff}
+.nota{font-size:18px;opacity:.7}table{margin:16px auto;font-size:22px;border-spacing:14px 4px}td:last-child{text-align:right}
+h1,h2{margin:0}h2{font-size:26px;color:#ffd34d;margin-top:14px}p{margin:10px 0}a{color:#a6f03c}
+.gestos{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:12px 0;font-size:19px;line-height:1.1}.gestos b{display:block;font-size:44px;line-height:1.3}
+#menu{position:fixed;top:10px;left:10px;z-index:1;padding:6px 12px;background:#070a1ccc;color:#a6f03c;text-decoration:none;font-size:20px}#menu:focus-visible{outline:4px solid #fff}
+</style></head><body><a id="menu" href="../">← MENU</a>
+<video id="video" playsinline muted></video><canvas id="tela" width="720" height="1080"></canvas>
+<div id="painel"><div id="conteudo"></div></div>
+<script type="module" src="jogo.js"></script></body></html>
