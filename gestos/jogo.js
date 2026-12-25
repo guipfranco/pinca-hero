@@ -1,13 +1,17 @@
 import { GESTOS, medir, limitesDe, Gestos, Partida } from './logica.js';
-import { NIVEIS, montarMusica } from './musica.js';
+import { NIVEIS, DIFICULDADES, montarMusica } from './musica.js';
 const T = 0.5, TESTE = [59, 62, 66, 71]; // contagem inicial e notas da calibração
 const $ = id => document.getElementById(id), video = $('video'), tela = $('tela'), g = tela.getContext('2d');
 const L = tela.width, A = tela.height, CORES = ['#a6f03c', '#ff9a2e', '#ff4fa3', '#45b4ff'];
 const q = new URLSearchParams(location.search), AUTO = q.has('auto'), TECLADO = q.has('teclado') || AUTO;
-const TOPO = 150, LINHA = 610, CAM = 690, QUEDA = 1.9; // QUEDA: segundos entre surgir e chegar
+const TOPO = 150, LINHA = 610, CAM = 690;
 
 let fase = 'inicio', detector, ultima = null, gestos = null;
 let calib, partida, musica, inicio = 0, brilho = [0, 0, 0, 0], faiscas = [], aviso = null, quadros = [], proc = [], semMao = 0, comMao = 0;
+let dificuldade = 1, atraso = TECLADO ? 0 : 0.05; // o atraso da câmera aprendido numa partida vale para a próxima
+// Recorde por nível, só neste navegador
+const chave = i => 'pinca-hero-gestos-' + i;
+const recorde = i => { try { const v = localStorage.getItem(chave(i)); return v === null ? null : +v; } catch { return null; } };
 const coluna = p => 110 + p * 130;
 const painel = html => { $('painel').hidden = !html; $('conteudo').innerHTML = html || ''; };
 const esc = s => String(s).replace(/[<&]/g, c => c === '<' ? '&lt;' : '&amp;');
@@ -110,8 +114,8 @@ function pedirCalibracao() { calib = { passo: 0, amostras: [], espera: performan
 
 // ---------- jogo ----------
 function comecar() {
-  musica = montarMusica();
-  partida = new Partida(musica.notas, { atraso: TECLADO ? 0 : 0.05 });
+  musica = montarMusica(dificuldade);
+  partida = new Partida(musica.notas, { atraso, janela: DIFICULDADES[dificuldade].janela });
   comMao = semMao = 0; faiscas = []; aviso = null; painel('');
   inicio = ac.currentTime + 4 * T + 1.2; melodia.gain.cancelScheduledValues(0); agendarMusica(inicio); fase = 'jogo';
 }
@@ -125,15 +129,18 @@ function toque(p) {
 }
 function terminar() {
   fase = 'fim';
-  const r = partida.resumo(), pct = o => o.total ? Math.round(100 * o.acertos / o.total) + '%' : '-';
+  const D = DIFICULDADES[dificuldade], r = partida.resumo(), valor = Math.floor(100 * r.geral.acertos / r.geral.total), antes = recorde(dificuldade), novo = !AUTO && valor > (antes ?? -1);
+  if (novo) try { localStorage.setItem(chave(dificuldade), valor); } catch {}
+  if (!TECLADO) atraso = r.atrasoFinal;
+  const pct = o => o.total ? Math.round(100 * o.acertos / o.total) + '%' : '-';
   const tec = TECLADO ? null : { fps: +fps().toFixed(1), msPorQuadro: +media(proc).toFixed(1), quadrosSemMao: +(semMao / Math.max(1, semMao + comMao)).toFixed(3), limites: gestos.limites, camera: video.srcObject?.getVideoTracks()[0]?.label, largura: video.videoWidth };
-  const dados = { modo: AUTO ? 'auto' : TECLADO ? 'teclado' : 'camera', quando: new Date().toISOString(), ...r, tec, toques: partida.toques };
+  const dados = { modo: AUTO ? 'auto' : TECLADO ? 'teclado' : 'camera', dificuldade: D.nome, quando: new Date().toISOString(), ...r, tec, toques: partida.toques };
   window.__resultado = dados;
-  painel(`<h1>${pct(r.geral)} DAS NOTAS</h1><p>${r.pontos} pontos, maior combo ${r.maxCombo}</p>
+  painel(`<h1>${D.nome}: ${valor}%</h1><p>${r.geral.acertos} de ${r.geral.total} notas, ${r.pontos} pontos, maior combo ${r.maxCombo}${novo && antes !== null ? '<br>NOVO RECORDE!' : ''}</p>
   <table>${GESTOS.map((d, i) => `<tr><td style="color:${CORES[i]}">${d.icone} ${d.nome}</td><td>${pct(r.porGesto[i])}</td></tr>`).join('')}
   ${NIVEIS.map((n, i) => `<tr><td>${i + 1}. ${n.nome}</td><td>${pct(r.porNivel[i])}</td></tr>`).join('')}</table>
-  <button id="denovo">DE NOVO</button>${TECLADO ? '' : '<button id="recal">RECALIBRAR</button>'}`);
-  $('denovo').onclick = comecar; if ($('recal')) $('recal').onclick = pedirCalibracao;
+  <button id="denovo">DE NOVO</button><button id="trocar">TROCAR NÍVEL</button>${TECLADO ? '' : '<button id="recal">RECALIBRAR</button>'}`);
+  $('denovo').onclick = comecar; $('trocar').onclick = abertura; if ($('recal')) $('recal').onclick = pedirCalibracao;
 }
 
 // ---------- desenho ----------
@@ -149,7 +156,7 @@ function desenhar() {
   const nivel = jogando ? Math.max(0, musica.inicios.findLastIndex(x => t >= x)) : 0, N = NIVEIS[nivel];
   const f = g.createLinearGradient(0, 0, 0, A); f.addColorStop(0, '#0a0f2a'); f.addColorStop(1, N.cor); g.fillStyle = f; g.fillRect(0, 0, L, A);
   if (jogando) {
-    txt(`NÍVEL ${nivel + 1}`, L / 2, 40, 16, '#a6f03c'); txt(N.nome, L / 2, 78, 26, '#ffd34d');
+    txt(`${DIFICULDADES[dificuldade].nome}  PARTE ${nivel + 1}`, L / 2, 40, 16, '#a6f03c'); txt(N.nome, L / 2, 78, 26, '#ffd34d');
     g.fillStyle = '#ffffff22'; g.fillRect(100, 95, 520, 10); g.fillStyle = '#a6f03c'; g.fillRect(100, 95, 520 * Math.min(1, Math.max(0, t / musica.duracao)), 10);
   }
   for (let p = 0; p < 4; p++) {
@@ -160,9 +167,9 @@ function desenhar() {
     g.globalAlpha = 0.45; txt(GESTOS[p].icone, x + 50, LINHA + 17, 30); g.globalAlpha = 1;
   }
   if (jogando) {
-    const y = n => LINHA - (n.t - t) / QUEDA * (LINHA - TOPO), vis = musica.notas.filter(n => n.estado !== 'acerto' && y(n) > TOPO && y(n) < LINHA + 60);
+    const y = n => LINHA - (n.t - t) / DIFICULDADES[dificuldade].queda * (LINHA - TOPO), vis = musica.notas.filter(n => n.estado !== 'acerto' && y(n) > TOPO && y(n) < LINHA + 60);
     for (const n of vis) { const x = coluna(n.pista) + 6; g.globalAlpha = n.estado === 'erro' ? 0.25 : 1; g.fillStyle = CORES[n.pista]; g.fillRect(x, y(n) - 30, 88, 60); g.fillStyle = '#fff8'; g.fillRect(x, y(n) - 30, 88, 6); txt(GESTOS[n.pista].icone, x + 44, y(n) + 19, 30); g.globalAlpha = 1; }
-    if (partida.combo > 2) txt('COMBO ' + partida.combo, L / 2, 678, 18, '#ffd34d');
+    if (partida.combo > 2) txt(`COMBO ${partida.combo}  ×${1 + Math.min(3, Math.floor(partida.combo / 10))}`, L / 2, 678, 18, '#ffd34d');
     if (t < 0) { const c = Math.ceil(-t / T); if (c <= 4) txt(c, L / 2, 400, 80); if (!TECLADO) txt('COMECE COM A MÃO ABERTA', L / 2, 470, 20, '#ffd34d'); }
   }
   faiscas = faiscas.filter(s => (s.v -= 0.035) > 0); for (const s of faiscas) { s.x += s.vx; s.y += s.vy; s.vy += 0.5; g.globalAlpha = s.v; g.fillStyle = s.cor; g.fillRect(s.x, s.y, 8, 8); } g.globalAlpha = 1;
@@ -194,14 +201,10 @@ function desenharMao() {
 
 // ---------- início ----------
 addEventListener('keydown', e => { const p = { a: 0, s: 1, d: 2, f: 3 }[e.key.toLowerCase()]; if (TECLADO && !AUTO && p !== undefined && !e.repeat) toque(p); });
-painel(`<h1>GESTOS</h1><p>${TECLADO ? 'Modo de teste, sem câmera.' : 'Faça o gesto da vez quando ele chegar na linha.'}</p>
-<div class="gestos">${GESTOS.map((d, i) => `<span style="color:${CORES[i]}"><b>${d.icone}</b>${d.nome}</span>`).join('')}</div>
-<button id="ir">JOGAR</button><p class="nota">Palma virada pra câmera e luz de frente. O vídeo não é gravado nem sai do seu aparelho.</p>
-<p class="nota">Música: Na Gruta do Rei da Montanha, Edvard Grieg (1875)</p>`);
-$('ir').onclick = async () => {
+async function preparar() {
   try {
     await ligarAudio();
-    if (TECLADO) return comecar();
+    if (TECLADO || gestos) return comecar();
     painel('<p>Ligando a câmera...</p>'); await ligarCamera();
     painel('<p>Carregando o rastreador de mão...<br>Na primeira vez são uns 20 MB.</p>'); await ligarDetector();
     await new Promise(r => setTimeout(r, 50)); detector.detectForVideo(video, performance.now()); // a primeira leitura é lenta
@@ -211,6 +214,15 @@ $('ir').onclick = async () => {
     const m = { NotAllowedError: 'A câmera foi bloqueada. Libere no cadeado ao lado do endereço e recarregue.', NotFoundError: 'Nenhuma câmera encontrada.', NotReadableError: 'Outro programa está usando a câmera. Feche-o e recarregue.' }[e.name];
     painel(`<h1>NÃO DEU</h1><p>${m || esc(e.message || e)}</p>`);
   }
-};
+}
+function abertura() {
+  fase = 'inicio';
+  painel(`<h1>GESTOS</h1><p>${TECLADO ? 'Modo de teste, sem câmera.' : 'Troque para o gesto da vez quando ele chegar na linha.'}</p>
+<div class="gestos">${GESTOS.map((d, i) => `<span style="color:${CORES[i]}"><b>${d.icone}</b>${d.nome}</span>`).join('')}</div>
+<div class="niveis">${DIFICULDADES.map((d, i) => `<button data-nivel="${i}" style="background:${CORES[i]}"><b>${d.nome}</b>${d.desc}<br>${recorde(i) === null ? 'ainda não jogou' : `recorde: ${recorde(i)}%`}</button>`).join('')}</div>
+<p class="nota">Palma virada pra câmera e luz de frente. O vídeo não é gravado nem sai do seu aparelho.<br>Música: Na Gruta do Rei da Montanha, Edvard Grieg (1875)</p>`);
+  document.querySelectorAll('[data-nivel]').forEach(b => b.onclick = () => { dificuldade = +b.dataset.nivel; preparar(); });
+}
+abertura();
 requestAnimationFrame(desenhar);
 window.__estado = () => ({ fase, ultima, fps: fps(), proc: proc.length ? media(proc) : null, gesto: gestos?.atual, passo: calib?.passo, t: fase === 'jogo' ? tempo() : null, notas: musica?.notas });

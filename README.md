@@ -3,7 +3,7 @@
 Jogo de ritmo no navegador, tocado no ar com a câmera. O vídeo é processado no próprio aparelho, não é gravado nem enviado.
 
 - **Pinças** (`pincas/`): encostar o polegar em cada dedo toca uma nota. É o jogo original.
-- **Gestos** (`gestos/`): cada troca de gesto toca uma nota, entre punho, apontar, dois dedos e mão aberta.
+- **Gestos** (`gestos/`): cada troca de gesto toca uma nota, entre punho, apontar, dois dedos e mão aberta. Tem quatro níveis; no Expert, toda nota da melodia é um gesto.
 - **Protótipos** ([`prototipos/`](prototipos/LEIA-ME.md)): experimentos com outros jeitos de tocar.
 
 - Jogar: https://guipfranco.github.io/pinca-hero/
