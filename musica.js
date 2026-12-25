@@ -12,12 +12,12 @@ export const NIVEIS = [
 ];
 // passo = duração da colcheia. Pistas: 1 a 4, [12] = dupla, . = a melodia toca sozinha
 const PARTES = [
-  { nivel: 0, frase: 'A', tom: 59, passo: .36, mapa: '1.2.4.4. 3.3.2.2. 1.2.3.4. 4.2.4...' },
-  { nivel: 1, frase: 'A', tom: 59, passo: .32, mapa: '1.2.424. 3.3.2.2. 1.2.424. 4.2.3...' },
-  { nivel: 2, frase: 'B', tom: 66, passo: .29, mapa: '1.2.434. 424.313. 1.2.434. 4.2.4...' },
-  { nivel: 3, frase: 'B', tom: 66, passo: .27, mapa: '[12]...[34]... [34]...[23]... [12].3.[34].1. [34].2.[12]...' },
-  { nivel: 4, frase: 'A', tom: 71, passo: .24, mapa: '1.2.3.4. 3.1.4.2. 1.2.424. 4.3.2...' },
-  { nivel: 4, frase: 'A', tom: 71, passo: .20, mapa: '1.2.3.4. 4.2.3.1. 1.2.3.4. 4.2.4...' },
+  { nivel: 0, frase: 'A', tom: 59, passo: .42, mapa: '123.424. 313.212. 123.4234 .3234...' },
+  { nivel: 1, frase: 'A', tom: 59, passo: .36, mapa: '123.424. 313.212. 123.4234 .3234...' },
+  { nivel: 2, frase: 'B', tom: 66, passo: .32, mapa: '123.424. 424.313. 123.424. 424.3...' },
+  { nivel: 3, frase: 'B', tom: 66, passo: .28, mapa: '123...[34]. ..[34]...[23]. 123...[34]. ..[34].[12]...' },
+  { nivel: 4, frase: 'A', tom: 71, passo: .24, mapa: '1.2.3.4. 3.4.2.3. 1.2.3.4. 3.2.4...' },
+  { nivel: 4, frase: 'A', tom: 71, passo: .20, mapa: '1.2.3.4. 3.4.2.3. 1.2.3.4. 3.2.4...' },
 ];
 export function montarMusica() {
   const notas = [], melodia = [], base = [], inicios = [];
